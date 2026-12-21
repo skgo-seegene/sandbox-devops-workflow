@@ -3,6 +3,10 @@ import itertools
 import os
 import sys
 
+# CI 에서 테스트가 실행 요약(Step Summary)·출력 파일에 가짜 결과를 쓰지 않게 한다.
+os.environ.pop("GITHUB_STEP_SUMMARY", None)
+os.environ.pop("GITHUB_OUTPUT", None)
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 
 from devflow.config import load_config  # noqa: E402
