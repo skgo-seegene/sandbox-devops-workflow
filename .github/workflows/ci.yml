@@ -1,0 +1,35 @@
+name: CI (이 저장소 자체 검증)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 단위 테스트
+        run: python3 -m unittest discover -s tests -t . -v
+
+      - name: 문법 검사
+        run: python3 -m compileall -q scripts
+
+      - name: 워크플로우·정책 파일 파싱 검사
+        run: |
+          pip install --quiet pyyaml
+          python3 - <<'PY'
+          import glob, json, yaml
+          for path in glob.glob(".github/workflows/*.yml") + glob.glob("templates/caller/*.yml"):
+              yaml.safe_load(open(path, encoding="utf-8"))
+              print("yaml ok:", path)
+          for path in glob.glob("config/*.json") + glob.glob("mock/tickets/*.json"):
+              json.load(open(path, encoding="utf-8"))
+              print("json ok:", path)
+          PY

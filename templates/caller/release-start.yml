@@ -1,0 +1,34 @@
+# 서비스 저장소의 .github/workflows/release-start.yml 로 복사해서 쓴다.
+# 1) tickets 를 비우고 실행 -> 담을 수 있는 후보 표시
+# 2) tickets 를 넣고 dry_run=true -> "이 선택이면 vX.Y.Z" 미리보기
+# 3) 같은 입력으로 dry_run=false -> release/vX.Y.Z 와 release PR 생성
+name: release 시작
+
+on:
+  workflow_dispatch:
+    inputs:
+      tickets:
+        description: "담을 티켓 번호 (쉼표 구분, 비우면 후보만 표시)"
+        required: false
+      base:
+        description: "release 기준 브랜치 (비우면 main)"
+        required: false
+      dry_run:
+        description: "true 면 미리보기만"
+        type: boolean
+        default: true
+
+jobs:
+  start:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: skgo-seegene/sandbox-devops-workflow/.github/workflows/release-start.yml@main
+    with:
+      tickets: ${{ inputs.tickets }}
+      base: ${{ inputs.base }}
+      dry_run: ${{ inputs.dry_run }}
+      tools_ref: main
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

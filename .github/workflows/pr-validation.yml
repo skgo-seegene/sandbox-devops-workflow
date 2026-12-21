@@ -1,0 +1,41 @@
+name: PR 정책 검증 (재사용)
+
+# 서비스 저장소의 caller 워크플로우가 호출한다. templates/caller/pr-validation.yml 참고.
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: "warn(경고만, 병합 차단 없음) | enforce(위반 시 실패)"
+        type: string
+        default: warn
+      tools_repository:
+        description: "도구가 있는 저장소 (owner/name)"
+        type: string
+        default: skgo-seegene/sandbox-devops-workflow
+      tools_ref:
+        description: "도구 버전(태그 또는 브랜치). 운영에서는 태그로 고정한다."
+        type: string
+        default: main
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 도구 가져오기
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.tools_repository }}
+          ref: ${{ inputs.tools_ref }}
+          path: .flow-tools
+
+      - name: PR 정책 검증
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .flow-tools/scripts/flow.py validate-pr --pr "$PR_NUMBER" --mode "$MODE"

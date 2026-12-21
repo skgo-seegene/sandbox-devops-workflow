@@ -1,0 +1,5 @@
+[
+  {"name": "major", "color": "b60205", "description": "버전 MAJOR 증가 (호환 깨짐)"},
+  {"name": "minor", "color": "0e8a16", "description": "버전 MINOR 증가 (기능 추가)"},
+  {"name": "patch", "color": "1d76db", "description": "버전 PATCH 증가 (버그 수정)"}
+]

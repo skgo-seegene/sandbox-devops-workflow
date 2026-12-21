@@ -1,0 +1,104 @@
+name: 릴리즈 노트·manifest 생성 (재사용)
+
+# release/vX.Y.Z 에 담긴 PR 로 릴리즈 노트(md)와 manifest v0(json)를 만든다.
+# templates/caller/release-notes.yml 참고.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "release 버전. 예: v1.3.0"
+        type: string
+        required: true
+      service:
+        description: "서비스 이름 (비우면 저장소 이름)"
+        type: string
+        default: ""
+      release_id:
+        description: "Release ID (비우면 버전). 예: VP26.12.2"
+        type: string
+        default: ""
+      release_ticket:
+        description: "Release Ticket 번호 (숫자)"
+        type: string
+        default: ""
+      deployment_ticket:
+        description: "Deployment Ticket 번호 (숫자)"
+        type: string
+        default: ""
+      uat_date:
+        description: "UAT 검증일 (YYYY-MM-DD)"
+        type: string
+        default: ""
+      build_mode:
+        description: "프론트엔드 빌드 방식. 예: build-per-env"
+        type: string
+        default: ""
+      draft:
+        description: "GitHub Release 초안도 만들지"
+        type: boolean
+        default: false
+      ticket_mode:
+        description: "mock | live"
+        type: string
+        default: mock
+      ado_org:
+        type: string
+        default: ""
+      ado_project:
+        type: string
+        default: ""
+      tools_repository:
+        type: string
+        default: skgo-seegene/sandbox-devops-workflow
+      tools_ref:
+        type: string
+        default: main
+    secrets:
+      ADO_PAT:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 도구 가져오기
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.tools_repository }}
+          ref: ${{ inputs.tools_ref }}
+          path: .flow-tools
+
+      - name: 릴리즈 노트·manifest 생성
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SERVICE: ${{ inputs.service }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          RELEASE_TICKET: ${{ inputs.release_ticket }}
+          DEPLOYMENT_TICKET: ${{ inputs.deployment_ticket }}
+          UAT_DATE: ${{ inputs.uat_date }}
+          BUILD_MODE: ${{ inputs.build_mode }}
+          DRAFT: ${{ inputs.draft }}
+          TICKET_MODE: ${{ inputs.ticket_mode }}
+          ADO_ORG: ${{ inputs.ado_org }}
+          ADO_PROJECT: ${{ inputs.ado_project }}
+          ADO_PAT: ${{ secrets.ADO_PAT }}
+        run: |
+          args=(release-notes --version "$VERSION" --out .flow-out --draft "$DRAFT")
+          [ -n "$SERVICE" ] && args+=(--service "$SERVICE")
+          [ -n "$RELEASE_ID" ] && args+=(--release-id "$RELEASE_ID")
+          [ -n "$RELEASE_TICKET" ] && args+=(--release-ticket "$RELEASE_TICKET")
+          [ -n "$DEPLOYMENT_TICKET" ] && args+=(--deployment-ticket "$DEPLOYMENT_TICKET")
+          [ -n "$UAT_DATE" ] && args+=(--uat-date "$UAT_DATE")
+          [ -n "$BUILD_MODE" ] && args+=(--build-mode "$BUILD_MODE")
+          python3 .flow-tools/scripts/flow.py "${args[@]}"
+
+      - name: 결과 보관
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes-${{ inputs.release_id || inputs.version }}
+          path: .flow-out

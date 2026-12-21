@@ -1,0 +1,22 @@
+# 서비스 저장소의 .github/workflows/pr-validation.yml 로 복사해서 쓴다.
+# 처음에는 mode: warn(경고만)으로 시작하고, 안정되면 enforce 로 바꾼다.
+name: PR 정책 검증
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    permissions:
+      contents: read
+      pull-requests: write
+    # 운영에서는 @main 대신 태그(@v0.1.0)로 고정하고 tools_ref 도 같은 태그를 쓴다.
+    uses: skgo-seegene/sandbox-devops-workflow/.github/workflows/pr-validation.yml@main
+    with:
+      mode: warn
+      tools_ref: main

@@ -1,0 +1,43 @@
+# 서비스 저장소의 .github/workflows/release-notes.yml 로 복사해서 쓴다.
+# release 브랜치(release/vX.Y.Z)가 있으면 언제든 다시 실행해도 같은 결과가 나온다.
+name: 릴리즈 노트 생성
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "release 버전. 예: v1.3.0"
+        required: true
+      release_id:
+        description: "Release ID (비우면 버전). 예: VP26.12.2"
+        required: false
+      release_ticket:
+        description: "Release Ticket 번호 (숫자)"
+        required: false
+      deployment_ticket:
+        description: "Deployment Ticket 번호 (숫자)"
+        required: false
+      uat_date:
+        description: "UAT 검증일 (YYYY-MM-DD)"
+        required: false
+      draft:
+        description: "GitHub Release 초안도 만들기"
+        type: boolean
+        default: false
+
+jobs:
+  notes:
+    permissions:
+      contents: write
+    uses: skgo-seegene/sandbox-devops-workflow/.github/workflows/release-notes.yml@main
+    with:
+      version: ${{ inputs.version }}
+      release_id: ${{ inputs.release_id }}
+      release_ticket: ${{ inputs.release_ticket }}
+      deployment_ticket: ${{ inputs.deployment_ticket }}
+      uat_date: ${{ inputs.uat_date }}
+      draft: ${{ inputs.draft }}
+      ticket_mode: mock
+      tools_ref: main
+    secrets:
+      ADO_PAT: ${{ secrets.ADO_PAT }}

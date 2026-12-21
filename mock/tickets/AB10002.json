@@ -1,0 +1,7 @@
+{
+    "id":  "10002",
+    "title":  "만료 세션 재로그인 오류 수정 (샘플)",
+    "type":  "bugfix",
+    "repo":  "sandbox-account-api",
+    "state":  "Active"
+}

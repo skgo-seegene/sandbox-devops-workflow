@@ -1,0 +1,7 @@
+{
+    "id":  "10003",
+    "title":  "인증 API 응답 형식 변경 (샘플)",
+    "type":  "feature",
+    "repo":  "sandbox-account-api",
+    "state":  "Active"
+}

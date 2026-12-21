@@ -1,0 +1,35 @@
+{
+  "branches": {
+    "main": "main",
+    "develop": "develop",
+    "work": "^(feature|bugfix|hotfix)/AB[0-9]+$",
+    "release": "^release/v[0-9]+\\.[0-9]+\\.[0-9]+$",
+    "release_prefix": "release/"
+  },
+  "base_by_type": {
+    "feature": "develop",
+    "bugfix": "develop",
+    "hotfix": "main"
+  },
+  "release_base": "main",
+  "labels": {
+    "bump": ["major", "minor", "patch"],
+    "default_by_type": {
+      "feature": "minor",
+      "bugfix": "patch",
+      "hotfix": "patch"
+    },
+    "auto_assign": false
+  },
+  "db_paths": ["db/", "migrations/", "*.sql"],
+  "ado": {
+    "api_version": "7.1",
+    "fields": {
+      "work_type": "Custom.WorkType",
+      "repository": "Custom.TargetRepository",
+      "created_branch": "Custom.CreatedBranch",
+      "branch_status": "Custom.BranchStatus"
+    }
+  },
+  "comment_marker": "<!-- devflow:pr-validation -->"
+}
