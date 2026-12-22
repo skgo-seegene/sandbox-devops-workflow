@@ -104,6 +104,13 @@ class TicketSourceTests(unittest.TestCase):
         self.assertEqual(repo_from_text("**Repository : account-api**"), "account-api")
         self.assertEqual(repo_from_text("<div>Repository&nbsp;:&nbsp;SG-STAgora/account-api</div>"), "SG-STAgora/account-api")
 
+    def test_repo_line_reads_every_name_on_the_line_only(self):
+        self.assertEqual(split_repos(repo_from_text("Repository : a-api, b-web")), ["a-api", "b-web"])
+        self.assertEqual(split_repos(repo_from_text("**Repository : a-api** b-web")), ["a-api", "b-web"])
+        self.assertEqual(repo_from_text("Repository : a-api (시험)"), "a-api")
+        self.assertEqual(repo_from_text("Repository : a-api입니다"), "a-api")
+        self.assertIsNone(repo_from_text("Repository : \n\nWork Type : feature"))  # 비워 두면 없음
+
     def test_ado_repo_from_body_when_field_missing(self):
         def http(method, url, headers, body):
             return 200, json.dumps({"fields": {"System.Description": "<div>Repository : account-api</div>"}})

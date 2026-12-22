@@ -273,7 +273,12 @@ def work_type_from_text(text):
     return m.group(1).lower() if m else None
 
 
-_REPO_LINE = re.compile(r"^[\s>*`_\-]*repository[\s*`_]*[:：=][\s*`_]*([A-Za-z0-9][\w.\-]*(?:/[\w.\-]+)?)", re.IGNORECASE | re.MULTILINE)
+_REPO_NAME = r"[A-Za-z0-9][A-Za-z0-9_.\-]*(?:/[A-Za-z0-9_.\-]+)?"
+# 값은 같은 줄에서만 읽는다. 이름을 여러 개 적으면 모두 읽어 호출자가 "1개만" 오류를 내게 한다.
+_REPO_LINE = re.compile(
+    r"^[\s>*`_\-]*repository[ \t*`_]*[:：=][ \t*`_]*(" + _REPO_NAME + r"(?:[ \t*`]*[,; \t][ \t*`]*" + _REPO_NAME + r")*)",
+    re.IGNORECASE | re.MULTILINE,
+)
 
 
 def repo_from_text(text):
@@ -286,7 +291,7 @@ def repo_from_text(text):
     plain = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr)>", "\n", text)
     plain = html.unescape(re.sub(r"<[^>]+>", "", plain)).replace("\xa0", " ")
     m = _REPO_LINE.search(plain)
-    return m.group(1) if m else None
+    return re.sub(r"[*`]+", "", m.group(1)) if m else None  # 굵게 표시 등 마크다운 기호 제거
 
 
 def split_repos(value):
