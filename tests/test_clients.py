@@ -184,12 +184,46 @@ class TicketSourceTests(unittest.TestCase):
         with self.assertRaises(TicketError):
             src.get("1")
 
+    def test_ado_comment_goes_to_discussion_once(self):
+        calls, existing = [], []
+
+        def http(method, url, headers, body):
+            calls.append((method, url, body))
+            if method == "GET":
+                return 200, json.dumps({"comments": [{"text": t} for t in existing]})
+            return 200, "{}"
+
+        src = AdoTicketSource("o", "p", "t", cfg(), http=http, writeback=True)
+        self.assertTrue(src.comment("1", "첫 줄 <a>\n둘째 줄"))
+        self.assertIn("/_apis/wit/workItems/1/comments", calls[0][1])
+        method, url, body = calls[1]
+        self.assertEqual(method, "PATCH")
+        op = json.loads(body)[0]
+        self.assertEqual(op["path"], "/fields/System.History")
+        self.assertEqual(op["value"], "첫 줄 &lt;a&gt;<br>둘째 줄")
+
+        existing.append("<div>첫 줄 &lt;a&gt;<br>둘째 줄</div>")  # ADO 가 감싸 돌려줘도 같은 글로 본다
+        calls.clear()
+        self.assertFalse(src.comment("1", "첫 줄 <a>\n둘째 줄"))
+        self.assertEqual([c[0] for c in calls], ["GET"])
+
+    def test_ado_comment_is_opt_in(self):
+        calls = []
+        src = AdoTicketSource("o", "p", "t", cfg(), http=lambda *a: calls.append(a) or (200, "{}"))
+        self.assertFalse(src.comment("1", "x"))
+        self.assertEqual(calls, [])
+
     def test_ado_writeback_is_opt_in(self):
         calls = []
         http = lambda m, u, h, b: (calls.append((m, h, b)) or (200, "{}"))  # noqa: E731
         AdoTicketSource("o", "p", "t", cfg(), http=http).report_branch("1", "feature/AB1", "created")
         self.assertEqual(calls, [])
+        # 필드가 없는 프로세스(기본값): writeback 을 켜도 필드는 쓰지 않는다
         AdoTicketSource("o", "p", "t", cfg(), http=http, writeback=True).report_branch("1", "feature/AB1", "created")
+        self.assertEqual(calls, [])
+        with_fields = cfg()
+        with_fields["ado"]["write_fields"] = True
+        AdoTicketSource("o", "p", "t", with_fields, http=http, writeback=True).report_branch("1", "feature/AB1", "created")
         method, headers, body = calls[0]
         self.assertEqual(method, "PATCH")
         self.assertEqual(headers["Content-Type"], "application/json-patch+json")

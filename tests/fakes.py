@@ -148,9 +148,14 @@ class FakeSource:
     def __init__(self, tickets=()):
         self.tickets = {t.id: t for t in tickets}
         self.reported = []
+        self.comments = []
 
     def get(self, ticket_id):
         return self.tickets.get(ticket_id.replace("AB", "").replace("#", ""))
+
+    def comment(self, ticket_id, text):
+        self.comments.append((ticket_id, text))
+        return True
 
     def list_pending(self, states, days=None):
         self.pending_query = (list(states), days)

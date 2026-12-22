@@ -10,11 +10,36 @@ def _result(ticket_id, branch, base, status, message):
 
 
 def create_one(gh, source, cfg, raw_id, type_override, base_override, dry_run, report_exists=True):
+    """브랜치를 만들고(또는 이유를 정하고) 결과를 티켓 Discussion 에 남긴다. dry-run 은 남기지 않는다."""
     tid = normalize_ticket_id(raw_id)
     if not tid:
         return _result(raw_id, None, None, "error", "티켓 번호 형식이 아닙니다. 예: 10001 또는 AB10001")
 
     ticket = source.get(tid)
+    result = _create(gh, source, cfg, tid, ticket, type_override, base_override, dry_run, report_exists)
+    if not dry_run and ticket is not None:
+        _leave_comment(gh, source, ticket, result)
+    return result
+
+
+def _leave_comment(gh, source, ticket, result):
+    if result["status"] in ("created", "exists"):
+        # 생성과 재실행의 문구를 같게 해 같은 글이 두 번 남지 않게 한다.
+        branch = result["branch"]
+        text = (f"[devflow] 작업 브랜치: {branch} (저장소: {gh.name})\n"
+                f"git fetch origin && git switch {branch}")
+    elif result["status"] == "error" and ticket.repo:
+        # Repository 를 적지 않은 티켓(번호를 잘못 입력한 무관한 티켓 등)에는 남기지 않는다.
+        text = f"[devflow] 작업 브랜치를 만들지 못했습니다 (저장소: {gh.name})\n{result['message']}"
+    else:
+        return
+    try:
+        source.comment(ticket.id, text)
+    except TicketError as e:  # 브랜치 처리 결과는 그대로 두고 알리기만 한다
+        print(f"::warning::AB{ticket.id} {e}")
+
+
+def _create(gh, source, cfg, tid, ticket, type_override, base_override, dry_run, report_exists):
     wtype = work_type_of(ticket)
     if type_override and type_override not in WORK_KINDS:
         return _result(tid, None, None, "error", f"작업 유형은 {'/'.join(WORK_KINDS)} 중 하나여야 합니다.")

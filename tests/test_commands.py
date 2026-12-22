@@ -7,7 +7,7 @@ from tests.fakes import FakeGitHub, FakeSource, cfg, pull, ticket
 from devflow import create_branch, release_notes, release_start, validate_pr
 from devflow.cli import sync_labels
 from devflow.github import GitHubError
-from devflow.ticket import Ticket
+from devflow.ticket import Ticket, TicketError
 from datetime import datetime, timedelta, timezone
 
 QUIET = lambda *_: None  # noqa: E731
@@ -355,6 +355,47 @@ class ReleaseNotesTests(unittest.TestCase):
             release_notes.build_data(empty, self.c, self.src)  # 담긴 PR 없음
         with self.assertRaises(ValueError):
             release_notes.build_data(seed_release_repo(), self.c, self.src)  # release 없음
+
+
+class BranchCommentTests(unittest.TestCase):
+    def setUp(self):
+        self.gh = FakeGitHub()
+        self.c = cfg()
+        self.src = FakeSource([
+            ticket("1", "t", "feature"),
+            ticket("2", "t", "feature", repo="other-repo"),
+            ticket("3", "t", "release", repo=None),
+        ])
+
+    def go(self, tickets, **kw):
+        kw.setdefault("dry_run", False)
+        return create_branch.run(self.gh, self.src, self.c, tickets, out=QUIET, **kw)
+
+    def test_created_and_rerun_write_the_same_text(self):
+        self.go("1")
+        self.go("1")
+        self.assertEqual([c[0] for c in self.src.comments], ["1", "1"])
+        self.assertEqual(self.src.comments[0], self.src.comments[1])  # 중복은 comment() 가 걸러낸다
+        self.assertIn("git switch feature/AB1", self.src.comments[0][1])
+
+    def test_failure_reason_is_written(self):
+        self.go("2")
+        self.assertIn("만들지 못했습니다", self.src.comments[0][1])
+        self.assertIn("other-repo", self.src.comments[0][1])
+
+    def test_no_comment_on_dry_run_or_unrelated_ticket(self):
+        self.go("1", dry_run=True)
+        self.go("3")  # Repository 를 적지 않은 티켓
+        self.go("99999")  # 없는 티켓
+        self.assertEqual(self.src.comments, [])
+
+    def test_comment_failure_keeps_branch(self):
+        def boom(ticket_id, text):
+            raise TicketError("HTTP 403")
+
+        self.src.comment = boom
+        self.assertEqual(self.go("1"), 0)
+        self.assertIn("feature/AB1", self.gh.branches)
 
 
 class CreatePendingBranchTests(unittest.TestCase):

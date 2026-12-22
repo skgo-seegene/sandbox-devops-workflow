@@ -30,6 +30,8 @@
   },
   "ado": {
     "api_version": "7.1",
+    "comments_api_version": "7.1-preview.4",
+    "write_fields": false,
     "fields": {
       "work_type": "Custom.WorkType",
       "repository": "Custom.TargetRepository",

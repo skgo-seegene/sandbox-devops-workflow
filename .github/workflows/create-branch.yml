@@ -31,7 +31,7 @@ on:
         type: string
         default: ""
       ado_writeback:
-        description: "live 모드에서 생성된 브랜치를 티켓에 기록할지"
+        description: "live 모드에서 결과를 티켓 Discussion 에 남길지"
         type: boolean
         default: false
       tools_repository:

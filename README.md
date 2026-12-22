@@ -69,9 +69,9 @@ tests/               단위 테스트 (GitHub·ADO 는 메모리 가짜 객체)
 | 모드 | 설정 | 설명 |
 | :-- | :-- | :-- |
 | `mock` (기본) | `TICKET_MODE=mock` | `mock/tickets/AB{번호}.json` 을 읽습니다. ADO 가 없어도 끝까지 동작 |
-| `live` | `TICKET_MODE=live`, `ADO_ORG`, `ADO_PROJECT`, secret `ADO_PAT` | Azure DevOps 작업 항목을 읽습니다. 기록(생성된 브랜치 등)은 `ado_writeback` 을 켠 경우에만 |
+| `live` | `TICKET_MODE=live`, `ADO_ORG`, `ADO_PROJECT`, secret `ADO_PAT` | Azure DevOps 작업 항목을 읽습니다. `ado_writeback` 을 켜면 결과·실패 사유를 티켓 **Discussion** 에 남깁니다(같은 글은 한 번만, PAT 에 Work Items 읽기·쓰기 필요) |
 
-`live` 의 필드 이름(`Custom.WorkType` 등)은 **가정값**입니다. 실제 프로세스의 필드 참조명으로 `config/policy.json` 의 `ado.fields` 를 바꿔야 합니다. 개인 PAT 대신 서비스 계정을 쓰고, 처음에는 읽기 전용으로 시작하세요.
+생성 결과는 필드 대신 Discussion 에 남깁니다. 티켓에 `Created Branch`·`Branch Status` 필드가 있으면 `config/policy.json` 의 `ado.write_fields` 를 `true` 로 켜서 필드에도 기록할 수 있습니다. `live` 의 필드 이름(`Custom.WorkType` 등)은 **가정값**입니다. 실제 프로세스의 필드 참조명으로 `config/policy.json` 의 `ado.fields` 를 바꿔야 합니다. 개인 PAT 대신 서비스 계정을 쓰고, 처음에는 읽기 전용으로 시작하세요.
 
 mock 티켓의 `repo` 는 `sandbox-account-api` 입니다(AB10011·10012 만 이 저장소 이름 `sandbox-devops-workflow`). 다른 이름의 저장소에서 쓰려면 `mock/tickets/*.json` 의 `repo` 를 바꾸세요(저장소가 다르면 브랜치 생성이 거부됩니다).
 

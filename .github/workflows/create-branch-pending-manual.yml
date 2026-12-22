@@ -16,6 +16,10 @@ on:
         type: choice
         options: [mock, live]
         default: mock
+      ado_writeback:
+        description: "live 모드: 결과를 티켓 Discussion 에 남김 (PAT 에 Work Items 읽기·쓰기 필요)"
+        type: boolean
+        default: false
 
 concurrency:
   group: create-branch-pending
@@ -33,6 +37,7 @@ jobs:
       ticket_mode: ${{ inputs.ticket_mode }}
       ado_org: ${{ vars.ADO_ORG }}
       ado_project: ${{ vars.ADO_PROJECT }}
+      ado_writeback: ${{ inputs.ado_writeback }}
       tools_repository: ${{ github.repository }}
       tools_ref: ${{ github.sha }}
     secrets:

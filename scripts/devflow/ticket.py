@@ -82,6 +82,10 @@ class MockTicketSource:
     def report_branch(self, ticket_id, branch, status):
         print(f"[mock] AB{ticket_id} 에 기록: 생성된 브랜치={branch}, 상태={status}")
 
+    def comment(self, ticket_id, text):
+        print(f"[mock] AB{ticket_id} Discussion: " + text.replace("\n", " / "))
+        return True
+
 
 def _default_http(method, url, headers, body):
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
@@ -95,6 +99,8 @@ def _default_http(method, url, headers, body):
 class AdoTicketSource:
     """Azure DevOps 작업 항목 조회(읽기). 기록은 ADO_WRITEBACK=1 일 때만 한다.
 
+    결과는 티켓 Discussion 에 남긴다. 필드 기록은 ado.write_fields 가 true 일 때만 한다(필드가 있어야 함).
+
     필드 참조명(Custom.*)은 config/policy.json 의 ado.fields 에서 환경에 맞게 바꾼다.
     """
 
@@ -106,6 +112,8 @@ class AdoTicketSource:
         self.wit = f"https://dev.azure.com/{organization}/{project}/_apis/wit"
         self.base = f"{self.wit}/workitems"
         self.pending = cfg["pending"]
+        self.comments_api_version = cfg["ado"]["comments_api_version"]
+        self.write_fields = cfg["ado"].get("write_fields", False)
         self.api_version = cfg["ado"]["api_version"]
         self.fields = cfg["ado"]["fields"]
         token = base64.b64encode(f":{pat}".encode()).decode()
@@ -183,10 +191,36 @@ class AdoTicketSource:
         if not self.writeback:
             print(f"[live] 기록 생략(ADO_WRITEBACK 미설정): AB{ticket_id} {branch} {status}")
             return
+        if not self.write_fields:
+            return
         ops = [
             {"op": "add", "path": f"/fields/{self.fields['created_branch']}", "value": branch},
             {"op": "add", "path": f"/fields/{self.fields['branch_status']}", "value": status},
         ]
+        self._patch(ticket_id, ops)
+
+    def comment(self, ticket_id, text):
+        """티켓 Discussion 에 글을 남긴다. 같은 내용이 이미 있으면 남기지 않는다. 남겼으면 True."""
+        if not self.writeback:
+            print(f"[live] Discussion 기록 생략(ADO_WRITEBACK 미설정): AB{ticket_id}")
+            return False
+        tid = normalize_ticket_id(ticket_id)
+        status, body = self._http(
+            "GET",
+            f"{self.wit}/workItems/{tid}/comments?$top=200&api-version={self.comments_api_version}",
+            dict(self._auth),
+            None,
+        )
+        if status != 200:
+            raise TicketError(f"ADO Discussion 조회 실패(AB{tid}): HTTP {status}")
+        wanted = " ".join(text.split())  # 보낼 글은 일반 텍스트라 태그 제거를 하지 않는다
+        if any(_plain_line(c.get("text")) == wanted for c in json.loads(body).get("comments", [])):
+            return False
+        value = "<br>".join(html.escape(line, quote=False) for line in text.split("\n"))
+        self._patch(tid, [{"op": "add", "path": "/fields/System.History", "value": value}])
+        return True
+
+    def _patch(self, ticket_id, ops):
         headers = dict(self._auth)
         headers["Content-Type"] = "application/json-patch+json"
         code, text = self._http(
@@ -214,6 +248,13 @@ def make_ticket_source(cfg, root, env=None):
             writeback=env.get("ADO_WRITEBACK") == "1",
         )
     raise TicketError(f"TICKET_MODE 는 mock 또는 live 여야 합니다: {mode}")
+
+
+def _plain_line(text):
+    """비교용: HTML 태그를 없애고 공백을 하나로 줄인다."""
+    plain = re.sub(r"(?i)<br\s*/?>|</(p|div|li)>", "\n", str(text or ""))
+    plain = html.unescape(re.sub(r"<[^>]+>", "", plain))
+    return " ".join(plain.split())
 
 
 _WORK_TYPE_LINE = re.compile(r"^[\s>*`_\-]*work\s*type[\s*`_]*[:：=][\s*`_]*([A-Za-z]+)", re.IGNORECASE | re.MULTILINE)
