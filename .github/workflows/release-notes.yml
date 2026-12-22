@@ -1,14 +1,15 @@
 name: 릴리즈 노트·manifest 생성 (재사용)
 
-# release/vX.Y.Z 에 담긴 PR 로 릴리즈 노트(md)와 manifest v0(json)를 만든다.
+# 현재 release 묶음에 담긴 PR 로 릴리즈 노트(md)와 manifest v0(json)를 만든다.
+# main 병합 후에는 묶음이 비므로, 병합 전에 만든 결과를 보관한다.
 # templates/caller/release-notes.yml 참고.
 on:
   workflow_call:
     inputs:
       version:
-        description: "release 버전. 예: v1.3.0"
+        description: "버전. 예: v1.3.0 (비우면 Label 로 계산한 예상 버전)"
         type: string
-        required: true
+        default: ""
       service:
         description: "서비스 이름 (비우면 저장소 이름)"
         type: string
@@ -88,7 +89,8 @@ jobs:
           ADO_PROJECT: ${{ inputs.ado_project }}
           ADO_PAT: ${{ secrets.ADO_PAT }}
         run: |
-          args=(release-notes --version "$VERSION" --out .flow-out --draft "$DRAFT")
+          args=(release-notes --out .flow-out --draft "$DRAFT")
+          [ -n "$VERSION" ] && args+=(--version "$VERSION")
           [ -n "$SERVICE" ] && args+=(--service "$SERVICE")
           [ -n "$RELEASE_ID" ] && args+=(--release-id "$RELEASE_ID")
           [ -n "$RELEASE_TICKET" ] && args+=(--release-ticket "$RELEASE_TICKET")

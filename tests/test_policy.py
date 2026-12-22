@@ -2,7 +2,7 @@ import unittest
 
 from tests.fakes import cfg
 from devflow.policy import PrFacts, check_pr, has_errors, matches_db_path, normalize_ticket_id, parse_branch
-from devflow.versioning import bump, highest_level, latest_reserved, level_between, parse_version, previous_tag
+from devflow.versioning import bump, highest_level, latest_tag, level_between, parse_version, previous_tag
 
 
 def codes(findings, level=None):
@@ -18,10 +18,11 @@ class BranchTests(unittest.TestCase):
         c = cfg()
         self.assertEqual(parse_branch("feature/AB123", c).kind, "feature")
         self.assertEqual(parse_branch("feature/AB123", c).ticket, "123")
-        self.assertEqual(parse_branch("release/v1.3.0", c).version, "1.3.0")
+        self.assertEqual(parse_branch("release", c).kind, "release")
         self.assertEqual(parse_branch("main", c).kind, "main")
         self.assertEqual(parse_branch("feature/login", c).kind, "other")
-        self.assertEqual(parse_branch("release/1.3.0", c).kind, "other")
+        self.assertEqual(parse_branch("release/v1.3.0", c).kind, "other")  # 버전별 release 는 쓰지 않음
+        self.assertEqual(parse_branch("release-2", c).kind, "other")
 
     def test_ticket_id(self):
         self.assertEqual(normalize_ticket_id("AB#12"), "12")
@@ -38,11 +39,11 @@ class RouteTests(unittest.TestCase):
         ok = [
             facts("feature/AB1", "develop"),
             facts("bugfix/AB1", "develop", labels=("patch",)),
-            facts("feature/AB1", "release/v1.3.0", head_in_develop=True),
-            facts("release/v1.3.0", "main", title="Release v1.3.0"),
+            facts("feature/AB1", "release", head_in_develop=True),
+            facts("release", "main", title="Release v1.3.0"),
             facts("hotfix/AB1", "main", labels=("patch",)),
             facts("main", "develop", title="sync", labels=()),
-            facts("main", "release/v1.3.0", title="sync", labels=()),
+            facts("main", "release", title="sync", labels=()),
         ]
         for f in ok:
             self.assertEqual(check_pr(f, self.c), [], f.head + "->" + f.base)
@@ -50,12 +51,12 @@ class RouteTests(unittest.TestCase):
     def test_denied(self):
         cases = [
             (facts("feature/AB1", "main"), "R03"),
-            (facts("feature/AB1", "release/v1.3.0", head_in_develop=False), "G7"),
+            (facts("feature/AB1", "release", head_in_develop=False), "G7"),
             (facts("develop", "main", labels=()), "R07"),
-            (facts("develop", "release/v1.3.0", labels=()), "R07"),
+            (facts("develop", "release", labels=()), "R07"),
             (facts("hotfix/AB1", "develop", labels=("patch",)), "R04"),
-            (facts("hotfix/AB1", "release/v1.3.0", labels=("patch",)), "R04"),
-            (facts("release/v1.3.0", "develop", title="v1.3.0"), "R05"),
+            (facts("hotfix/AB1", "release", labels=("patch",)), "R04"),
+            (facts("release", "develop", title="v1.3.0"), "R05"),
             (facts("main", "main", labels=()), "R06"),
             (facts("topic/foo", "develop"), "R08"),
             (facts("feature/AB1", "develop", is_fork=True), "R01"),
@@ -64,7 +65,7 @@ class RouteTests(unittest.TestCase):
             self.assertIn(code, codes(check_pr(f, self.c), "error"), f"{f.head}->{f.base}")
 
     def test_g7_unknown_is_warning(self):
-        r = check_pr(facts("feature/AB1", "release/v1.3.0", head_in_develop=None), self.c)
+        r = check_pr(facts("feature/AB1", "release", head_in_develop=None), self.c)
         self.assertEqual(codes(r), ["G7"])
         self.assertFalse(has_errors(r))
 
@@ -78,16 +79,18 @@ class TitleLabelTests(unittest.TestCase):
         self.assertIn("T02", codes(check_pr(facts("feature/AB1", "develop", title="AB#2 다른 티켓"), self.c)))
         self.assertEqual(check_pr(facts("feature/AB1", "develop", title="AB#2 AB#1 여러개"), self.c), [])
 
-    def test_release_title_warns(self):
-        r = check_pr(facts("release/v1.3.0", "main", title="릴리즈"), self.c)
-        self.assertEqual(codes(r), ["T03"])
-        self.assertFalse(has_errors(r))
+    def test_release_to_main_needs_one_label(self):
+        self.assertEqual(check_pr(facts("release", "main", title="릴리즈", labels=("minor",)), self.c), [])
+        self.assertIn("L01", codes(check_pr(facts("release", "main", title="릴리즈", labels=()), self.c)))
 
     def test_label(self):
         self.assertIn("L01", codes(check_pr(facts("feature/AB1", "develop", labels=()), self.c)))
         self.assertIn("L01", codes(check_pr(facts("feature/AB1", "develop", labels=("bug",)), self.c)))
         self.assertIn("L02", codes(check_pr(facts("feature/AB1", "develop", labels=("minor", "patch")), self.c)))
         self.assertEqual(check_pr(facts("feature/AB1", "develop", labels=("Major",)), self.c), [])
+
+    def test_version_label_is_not_a_bump_label(self):
+        self.assertEqual(check_pr(facts("feature/AB1", "release", labels=("minor", "v1.3.0"), head_in_develop=True), self.c), [])
 
     def test_hotfix_label_must_be_patch(self):
         self.assertIn("L03", codes(check_pr(facts("hotfix/AB1", "main", labels=("minor",)), self.c)))
@@ -129,10 +132,9 @@ class VersionTests(unittest.TestCase):
         self.assertIsNone(parse_version("v1.2.3-rc1"))
         self.assertEqual(str(parse_version("1.2.3")), "v1.2.3")
 
-    def test_reserved_includes_open_release(self):
-        self.assertEqual(str(latest_reserved(["v1.2.3"], ["release/v1.3.0"])), "v1.3.0")
-        self.assertEqual(str(latest_reserved([], [])), "v0.0.0")
-        self.assertEqual(str(latest_reserved(["v1.2.3", "v1.10.0", "v1.9.9"], [])), "v1.10.0")
+    def test_latest_tag(self):
+        self.assertEqual(str(latest_tag(["v1.2.3", "v1.10.0", "v1.9.9", "nightly"])), "v1.10.0")
+        self.assertEqual(str(latest_tag([])), "v0.0.0")
 
     def test_previous_and_level(self):
         tags = ["v1.2.3", "v1.3.0"]

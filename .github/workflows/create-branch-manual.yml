@@ -1,0 +1,45 @@
+# 이 저장소(샌드박스) 자체에서 시험하기 위한 수동 실행 파일.
+# 같은 커밋의 재사용 워크플로우와 도구를 쓰므로, 작업 브랜치에서 실행해도 그 브랜치의 코드가 돈다.
+name: 작업 브랜치 생성 (수동 시험)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tickets:
+        description: "티켓 번호 (쉼표 구분). 예: 10011,10012"
+        required: true
+      work_type:
+        description: "작업 유형 (auto: 티켓의 작업 유형 사용)"
+        type: choice
+        options: [auto, feature, bugfix, hotfix]
+        default: auto
+      base:
+        description: "기준 브랜치 (비우면 정책 기본값)"
+        required: false
+      dry_run:
+        description: "true 면 만들지 않고 결과만 표시"
+        type: boolean
+        default: true
+      ticket_mode:
+        description: "mock: mock/tickets 파일, live: 시험용 ADO (vars ADO_ORG·ADO_PROJECT, secret ADO_PAT)"
+        type: choice
+        options: [mock, live]
+        default: mock
+
+jobs:
+  create:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/create-branch.yml
+    with:
+      tickets: ${{ inputs.tickets }}
+      work_type: ${{ inputs.work_type }}
+      base: ${{ inputs.base }}
+      dry_run: ${{ inputs.dry_run }}
+      ticket_mode: ${{ inputs.ticket_mode }}
+      ado_org: ${{ vars.ADO_ORG }}
+      ado_project: ${{ vars.ADO_PROJECT }}
+      tools_repository: ${{ github.repository }}
+      tools_ref: ${{ github.sha }}
+    secrets:
+      ADO_PAT: ${{ secrets.ADO_PAT }}

@@ -77,6 +77,10 @@ class GitHub:
     def create_branch(self, name, sha):
         self._api("POST", self._repo("git/refs"), {"ref": f"refs/heads/{name}", "sha": sha})
 
+    def update_branch(self, name, sha, force=False):
+        """브랜치를 sha 로 옮긴다. force=False 면 빨리감기(fast-forward)만 허용된다."""
+        self._api("PATCH", self._repo(f"git/refs/heads/{name}"), {"sha": sha, "force": force})
+
     def list_tags(self):
         data = self._api("GET", self._repo("git/matching-refs/tags/v"), paginate=True)
         return [r["ref"][len("refs/tags/"):] for r in data or []]
@@ -108,6 +112,9 @@ class GitHub:
     # ---- Label / 코멘트 ----
     def add_labels(self, number, labels):
         self._api("POST", self._repo(f"issues/{number}/labels"), {"labels": list(labels)})
+
+    def remove_label(self, number, name):
+        self._api("DELETE", self._repo(f"issues/{number}/labels/{name}"))
 
     def list_comments(self, number):
         return self._api("GET", self._repo(f"issues/{number}/comments?per_page=100"), paginate=True) or []

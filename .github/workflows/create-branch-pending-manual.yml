@@ -1,0 +1,39 @@
+# 이 저장소(샌드박스) 자체에서 시험하기 위한 수동 실행 파일. 스케줄(cron)은 두지 않는다.
+name: 대기 티켓 브랜치 생성 (수동 시험)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true 면 만들지 않고 대상만 표시"
+        type: boolean
+        default: true
+      days:
+        description: "최근 며칠 안에 변경된 티켓만 (비우면 정책 기본값, mock 은 무시)"
+        required: false
+      ticket_mode:
+        description: "mock: mock/tickets 파일, live: 시험용 ADO (vars ADO_ORG·ADO_PROJECT, secret ADO_PAT)"
+        type: choice
+        options: [mock, live]
+        default: mock
+
+concurrency:
+  group: create-branch-pending
+  cancel-in-progress: false
+
+jobs:
+  create:
+    permissions:
+      contents: write
+      pull-requests: read
+    uses: ./.github/workflows/create-branch-pending.yml
+    with:
+      dry_run: ${{ inputs.dry_run }}
+      days: ${{ inputs.days }}
+      ticket_mode: ${{ inputs.ticket_mode }}
+      ado_org: ${{ vars.ADO_ORG }}
+      ado_project: ${{ vars.ADO_PROJECT }}
+      tools_repository: ${{ github.repository }}
+      tools_ref: ${{ github.sha }}
+    secrets:
+      ADO_PAT: ${{ secrets.ADO_PAT }}

@@ -5,27 +5,23 @@ from datetime import datetime, timedelta, timezone
 
 from .config import emit_summary
 from .policy import normalize_ticket_id, parse_branch, tickets_in_text
-from .versioning import level_between, parse_version, previous_tag
+from .release_start import batch_labels, current_batch
+from .versioning import bump, highest_level, latest_tag, level_between, parse_version, previous_tag
 
 KST = timezone(timedelta(hours=9))
 SECTIONS = (("feature", "기능"), ("bugfix", "버그 수정"), ("hotfix", "Hotfix"))
 
 
-def collect(gh, cfg, source, release_branch):
-    """release 브랜치로 향한 PR 을 티켓 단위로 묶는다. (티켓 목록, 제외된 PR 수) 반환."""
-    groups, skipped = {}, 0
-    for p in gh.list_pulls(state="all", base=release_branch):
-        if p["state"] == "closed" and not p.get("merged_at"):
-            continue
+def collect(source, cfg, batch):
+    """현재 release 묶음의 PR 을 티켓 단위로 묶는다."""
+    groups = {}
+    for p in batch:
         head = parse_branch(p["head"]["ref"], cfg)
         found = tickets_in_text(p["title"]) or ([head.ticket] if head.ticket else [])
-        if head.kind == "main" or not found:
-            skipped += 1  # 동기화 PR 등 티켓 없는 PR
+        if not found:
             continue
-        tid = found[0]
-        g = groups.setdefault(tid, {"id": tid, "kinds": set(), "prs": [], "titles": []})
-        if head.kind in ("feature", "bugfix", "hotfix"):
-            g["kinds"].add(head.kind)
+        g = groups.setdefault(found[0], {"id": found[0], "kinds": set(), "prs": [], "titles": []})
+        g["kinds"].add(head.kind)
         g["prs"].append(p["number"])
         g["titles"].append(p["title"])
 
@@ -33,33 +29,44 @@ def collect(gh, cfg, source, release_branch):
     for tid in sorted(groups, key=int):
         g = groups[tid]
         t = source.get(tid)
-        kind = t.type if t and t.type in ("feature", "bugfix", "hotfix") else (sorted(g["kinds"])[0] if g["kinds"] else "feature")
+        kind = t.type if t and t.type in ("feature", "bugfix", "hotfix") else sorted(g["kinds"])[0]
         title = t.title if t and t.title else _strip_ticket(g["titles"][0], tid)
         tickets.append({"id": tid, "type": kind, "title": title, "prs": sorted(set(g["prs"]))})
-    return tickets, skipped
+    return tickets
 
 
 def _strip_ticket(title, tid):
     return title.replace(f"AB#{tid}", "").strip(" -:") or title
 
 
-def build_data(gh, cfg, source, version, service, release_id=None, release_ticket=None,
+def build_data(gh, cfg, source, version=None, service=None, release_id=None, release_ticket=None,
                deployment_ticket=None, uat_date=None, build_mode=None, now=None):
-    v = parse_version(version)
-    if v is None:
-        raise ValueError(f"버전 형식이 아닙니다: {version}")
-    branch = f"release/{v}"
+    """현재 release 묶음으로 노트 데이터를 만든다. version 을 주지 않으면 Label 로 예상 버전을 계산한다."""
+    branch = cfg["branches"]["release_name"]
     sha = gh.get_branch_sha(branch)
     if sha is None:
         raise ValueError(f"release 브랜치가 없습니다: {branch}")
-    tickets, skipped = collect(gh, cfg, source, branch)
-    prev = previous_tag(gh.list_tags(), v)
+    batch = current_batch(gh, cfg)
+    if not batch:
+        raise ValueError("release 에 담긴 PR 이 없습니다.")
+    tags = gh.list_tags()
+    if version:
+        v = parse_version(version)
+        if v is None:
+            raise ValueError(f"버전 형식이 아닙니다: {version}")
+    else:
+        level = highest_level(batch_labels(batch, cfg))
+        if level is None:
+            raise ValueError("묶음의 PR 에 증가 유형 Label 이 없어 예상 버전을 계산할 수 없습니다. 버전을 직접 지정하세요.")
+        v = bump(latest_tag(tags), level)
+    prev = previous_tag(tags, v)
     now = now or datetime.now(KST)
     return {
         "release_id": release_id or str(v),
         "version": str(v),
+        "version_confirmed": str(v) in tags,
         "branch": branch,
-        "service": service,
+        "service": service or gh.name,
         "source_sha": sha,
         "previous": str(prev) if prev else None,
         "bump": level_between(prev, v),
@@ -68,8 +75,7 @@ def build_data(gh, cfg, source, version, service, release_id=None, release_ticke
         "uat_date": uat_date,
         "build_mode": build_mode,
         "created_at": now.isoformat(timespec="seconds"),
-        "tickets": tickets,
-        "skipped_prs": skipped,
+        "tickets": collect(source, cfg, batch),
     }
 
 
@@ -96,7 +102,7 @@ def render_notes(d):
         "",
         "| 서비스 | 버전 | release 브랜치 | 증가 유형 | 직전 운영 버전 |",
         "| :--- | :--- | :--- | :--- | :--- |",
-        f"| {d['service']} | {d['version']} | {d['branch']} | {d['bump']} | {d['previous'] or '(없음)'} |",
+        f"| {d['service']} | {d['version']}{'' if d['version_confirmed'] else ' (예정)'} | {d['branch']} | {d['bump']} | {d['previous'] or '(없음)'} |",
         "",
     ]
     for kind, label in SECTIONS:
@@ -114,14 +120,12 @@ def render_notes(d):
         f"- 롤백 대상: {d['service']} {d['previous']}" if d["previous"] else "- 롤백 대상: (직전 Tag 없음)",
         f"- manifest: manifest_{d['release_id']}.json",
     ]
-    if d["skipped_prs"]:
-        lines.append(f"- 티켓 없는 PR {d['skipped_prs']}건은 제외했습니다(동기화 PR 등).")
     return "\n".join(lines) + "\n"
 
 
 def build_manifest(d):
     """manifest v0: 이미지·digest 없이 버전·소스·포함 티켓만 담는다."""
-    service = {"name": d["service"], "version": d["version"], "sourceSha": d["source_sha"]}
+    service = {"name": d["service"], "version": d["version"], "versionConfirmed": d["version_confirmed"], "sourceSha": d["source_sha"]}
     if d["build_mode"]:
         service["buildMode"] = d["build_mode"]
     return {
@@ -161,8 +165,8 @@ def publish_draft(gh, d, notes):
     return "created"
 
 
-def run(gh, cfg, source, version, service=None, out_dir=".flow-out", draft=False, out=print, **meta):
-    data = build_data(gh, cfg, source, version, service or gh.name, **meta)
+def run(gh, cfg, source, version=None, service=None, out_dir=".flow-out", draft=False, out=print, **meta):
+    data = build_data(gh, cfg, source, version, service, **meta)
     notes_path, manifest_path = write_files(data, out_dir)
     notes = render_notes(data)
     out(f"릴리즈 노트: {notes_path}")

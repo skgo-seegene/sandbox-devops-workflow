@@ -3,8 +3,8 @@
     "main": "main",
     "develop": "develop",
     "work": "^(feature|bugfix|hotfix)/AB[0-9]+$",
-    "release": "^release/v[0-9]+\\.[0-9]+\\.[0-9]+$",
-    "release_prefix": "release/"
+    "release": "^release$",
+    "release_name": "release"
   },
   "base_by_type": {
     "feature": "develop",
@@ -22,6 +22,12 @@
     "auto_assign": false
   },
   "db_paths": ["db/", "migrations/", "*.sql"],
+  "pending": {
+    "work_types": ["feature", "bugfix"],
+    "states": ["Active"],
+    "work_item_type": "ADOWork",
+    "days": 14
+  },
   "ado": {
     "api_version": "7.1",
     "fields": {

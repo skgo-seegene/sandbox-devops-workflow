@@ -1,0 +1,34 @@
+# 서비스 저장소의 .github/workflows/create-branch-pending.yml 로 복사해서 쓴다.
+# Actions 탭에서 수동 실행한다. 스케줄(cron)은 두지 않는다. dry_run 이 기본이다.
+name: 대기 티켓 브랜치 생성
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true 면 만들지 않고 대상만 표시"
+        type: boolean
+        default: true
+      days:
+        description: "최근 며칠 안에 변경된 티켓만 (비우면 정책 기본값)"
+        required: false
+
+concurrency:
+  group: create-branch-pending
+  cancel-in-progress: false
+
+jobs:
+  create:
+    permissions:
+      contents: write
+      pull-requests: read
+    uses: skgo-seegene/sandbox-devops-workflow/.github/workflows/create-branch-pending.yml@main
+    with:
+      dry_run: ${{ inputs.dry_run }}
+      days: ${{ inputs.days }}
+      ticket_mode: mock
+      tools_ref: main
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      ADO_PAT: ${{ secrets.ADO_PAT }}

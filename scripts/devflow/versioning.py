@@ -60,23 +60,9 @@ def level_between(previous, current):
     return "patch"
 
 
-def reserved_versions(tags, release_branches):
-    """Tag 와 열린 release 브랜치(예약)에서 버전 목록을 만든다."""
-    found = []
-    for t in tags:
-        v = parse_version(t)
-        if v:
-            found.append(v)
-    for b in release_branches:
-        v = parse_version(b.rsplit("/", 1)[-1])
-        if v:
-            found.append(v)
-    return found
-
-
-def latest_reserved(tags, release_branches):
-    """새 release 의 기준이 되는 버전. Tag·예약 중 최댓값, 없으면 v0.0.0."""
-    found = reserved_versions(tags, release_branches)
+def latest_tag(tags):
+    """최신 Tag 버전. 버전 형식의 Tag 가 없으면 v0.0.0."""
+    found = [v for v in (parse_version(t) for t in tags) if v]
     return max(found) if found else ZERO
 
 

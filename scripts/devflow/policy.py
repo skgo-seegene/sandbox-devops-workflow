@@ -14,7 +14,6 @@ _TICKET_IN_TEXT = re.compile(r"AB#(\d+)")
 class Branch:
     kind: str  # feature | bugfix | hotfix | release | main | develop | other
     ticket: Optional[str] = None
-    version: Optional[str] = None
     raw: str = ""
 
 
@@ -61,7 +60,7 @@ def parse_branch(name, cfg):
         kind, rest = name.split("/", 1)
         return Branch(kind, ticket=rest[2:], raw=name)
     if re.match(b["release"], name):
-        return Branch("release", version=name.split("/v", 1)[1], raw=name)
+        return Branch("release", raw=name)
     return Branch("other", raw=name)
 
 
@@ -114,9 +113,6 @@ def _check_title(head, base, pr, cfg):
             out.append(_err("T01", "PR 제목에 AB#{티켓번호} 가 없습니다. 예: 'AB#%s 제목'" % head.ticket))
         elif head.ticket not in found:
             out.append(_err("T02", f"브랜치 티켓(AB{head.ticket})과 제목의 티켓(AB#{', AB#'.join(found)})이 다릅니다."))
-    elif head.kind == "release" and base.kind == "main":
-        if ("v" + (head.version or "")) not in pr.title:
-            out.append(_warn("T03", f"PR 제목에 release 버전(v{head.version})을 적어 주세요."))
     return out
 
 

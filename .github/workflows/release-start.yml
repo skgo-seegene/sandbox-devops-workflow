@@ -1,7 +1,7 @@
 name: release 시작 (재사용)
 
-# 담을 티켓을 받아 버전을 산정하고 release/vX.Y.Z 와 release PR 을 만든다.
-# tickets 를 비우면 담을 수 있는 후보만 보여 준다. templates/caller/release-start.yml 참고.
+# 담을 티켓을 release 브랜치(단일)에 PR 로 담고, 묶음의 예상 버전을 보여 준다.
+# tickets 를 비우면 담을 수 있는 후보와 release 상태만 보여 준다. templates/caller/release-start.yml 참고.
 on:
   workflow_call:
     inputs:
@@ -9,12 +9,12 @@ on:
         description: "담을 티켓 번호 (쉼표 구분). 비우면 후보 목록만 표시"
         type: string
         default: ""
-      base:
-        description: "release 기준 브랜치 (기본 main)"
+      mode:
+        description: "start(새 묶음 시작, release 가 비어 있어야 함) | add(진행 중인 묶음에 추가)"
         type: string
-        default: ""
+        default: start
       dry_run:
-        description: "true 면 '이 선택이면 vX.Y.Z' 미리보기만 한다"
+        description: "true 면 '이 묶음이면 예상 vX.Y.Z' 미리보기만 한다"
         type: boolean
         default: true
       tools_repository:
@@ -63,11 +63,10 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           TICKETS: ${{ inputs.tickets }}
-          BASE: ${{ inputs.base }}
+          MODE: ${{ inputs.mode }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          args=(release-start --tickets "$TICKETS" --dry-run "$DRY_RUN" --out .flow-out)
-          if [ -n "$BASE" ]; then args+=(--base "$BASE"); fi
+          args=(release-start --tickets "$TICKETS" --mode "$MODE" --dry-run "$DRY_RUN" --out .flow-out)
           python3 .flow-tools/scripts/flow.py "${args[@]}"
 
       - name: 계획 파일 보관

@@ -1,4 +1,5 @@
 """테스트용 메모리 GitHub. devflow.github.GitHub 와 같은 메서드를 흉내 낸다."""
+import copy
 import itertools
 import os
 import sys
@@ -64,11 +65,18 @@ class FakeGitHub:
     def list_tags(self):
         return list(self.tags)
 
+    def update_branch(self, name, sha, force=False):
+        self.branches[name] = sha
+
     def compare_status(self, base, head):
-        return "behind" if head in self.contained.get(base, set()) else "diverged"
+        """head 가 base 에 포함이면 behind/identical, 아니면 diverged. head 는 sha 또는 브랜치 이름."""
+        sha = self.branches.get(head, head)
+        if sha == self.branches.get(base):
+            return "identical"
+        return "behind" if sha in self.contained.get(base, set()) else "diverged"
 
     def get_pull(self, number):
-        return next(p for p in self.pulls if p["number"] == number)
+        return copy.deepcopy(next(p for p in self.pulls if p["number"] == number))
 
     def list_pulls(self, state="all", base=None):
         out = []
@@ -85,13 +93,21 @@ class FakeGitHub:
 
     def create_pull(self, head, base, title, body):
         n = 500 + len(self.created_pulls)
-        p = pull(n, head, base, title)
+        p = pull(n, head, base, title, head_sha=self.branches.get(head))
         self.pulls.append(p)
         self.created_pulls.append({"number": n, "head": head, "base": base, "title": title, "body": body})
         return {"number": n}
 
     def add_labels(self, number, labels):
         self.added_labels.append((number, list(labels)))
+        for p in self.pulls:
+            if p["number"] == number:
+                p["labels"] = list(p["labels"]) + [{"name": n} for n in labels]
+
+    def remove_label(self, number, name):
+        for p in self.pulls:
+            if p["number"] == number:
+                p["labels"] = [l for l in p["labels"] if l["name"] != name]
 
     def list_comments(self, number):
         return self.comments.get(number, [])
@@ -135,6 +151,11 @@ class FakeSource:
 
     def get(self, ticket_id):
         return self.tickets.get(ticket_id.replace("AB", "").replace("#", ""))
+
+    def list_pending(self, states, days=None):
+        self.pending_query = (list(states), days)
+        wanted = {x.lower() for x in states}
+        return [t for t in self.tickets.values() if (t.state or "").lower() in wanted]
 
     def report_branch(self, ticket_id, branch, status):
         self.reported.append((ticket_id, branch, status))

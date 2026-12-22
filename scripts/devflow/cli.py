@@ -36,14 +36,18 @@ def build_parser():
     c.add_argument("--base", help="기준 브랜치(기본: 유형별 정책)")
     c.add_argument("--dry-run", default="true", help="true|false (기본 true)")
 
-    r = sub.add_parser("release-start", help="release 브랜치·PR 구성 (티켓 없으면 후보 목록)")
+    q = sub.add_parser("create-branch-pending", help="시작 상태인 티켓을 조회해 이 저장소의 작업 브랜치 생성")
+    q.add_argument("--dry-run", default="true", help="true|false (기본 true)")
+    q.add_argument("--days", default="", help="최근 며칠 안에 변경된 티켓만 (비우면 정책 기본값)")
+
+    r = sub.add_parser("release-start", help="release 묶음 구성 (티켓 없으면 후보·상태만 표시)")
     r.add_argument("--tickets", default="", help="쉼표 구분. 비우면 후보만 표시")
-    r.add_argument("--base", help="release 기준 브랜치(기본: main)")
+    r.add_argument("--mode", choices=["start", "add"], default="start", help="start: 새 묶음, add: 진행 중인 묶음에 추가")
     r.add_argument("--dry-run", default="true", help="true|false (기본 true)")
     r.add_argument("--out", default=".flow-out")
 
     n = sub.add_parser("release-notes", help="릴리즈 노트·manifest v0 생성")
-    n.add_argument("--version", required=True, help="예: v1.3.0")
+    n.add_argument("--version", help="예: v1.3.0 (비우면 Label 로 예상 버전 계산)")
     n.add_argument("--service", help="서비스 이름(기본: 저장소 이름)")
     n.add_argument("--release-id")
     n.add_argument("--release-ticket")
@@ -87,9 +91,17 @@ def main(argv=None):
                 gh, source, cfg, args.tickets, type_override=args.work_type,
                 base_override=args.base, dry_run=_bool(args.dry_run),
             )
+        if args.command == "create-branch-pending":
+            source = make_ticket_source(cfg, ROOT)
+            days = args.days.strip()
+            if days and (not days.isdigit() or int(days) == 0):
+                raise ValueError(f"--days 는 1 이상의 정수여야 합니다: {days}")
+            return create_branch.run_pending(
+                gh, source, cfg, dry_run=_bool(args.dry_run), days=int(days) if days else None,
+            )
         if args.command == "release-start":
             return release_start.run(
-                gh, cfg, args.tickets, dry_run=_bool(args.dry_run), base=args.base, out_dir=args.out,
+                gh, cfg, args.tickets, mode=args.mode, dry_run=_bool(args.dry_run), out_dir=args.out,
             )
         if args.command == "release-notes":
             source = make_ticket_source(cfg, ROOT)
